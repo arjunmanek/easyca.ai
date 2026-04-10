@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN_CA
+  STAFF
+  CLIENT
+}
+
+enum TaskStatus {
+  DOCUMENTS_PENDING
+  IN_PROGRESS
+  UNDER_REVIEW
+  FILED
+  DONE
+}
+
+enum ServiceType {
+  GST_FILING
+  ITR
+  TDS
+  AUDIT
+  ROC
+  COMPLIANCE
+  OTHER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum DeadlineStatus {
+  UPCOMING
+  COMPLETED
+  POSTPONED
+  OVERDUE
+}
+
+model CAFirm {
+  id          String   @id @default(uuid())
+  name        String
+  email       String   @unique
+  phone       String?
+  address     String?
+  gstin       String?
+  logo        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
+  clients     Client[]
+}
+
+model User {
+  id          String   @id @default(uuid())
+  email       String   @unique
+  password    String
+  name        String
+  role        UserRole @default(STAFF)
+  phone       String?
+  isActive    Boolean  @default(true)
+  firmId      String?
+  firm        CAFirm?  @relation(fields: [firmId], references: [id])
+  clientId    String?  @unique
+  clientProfile Client? @relation("UserClient")
+  timeLogs    TimeLog[]
+  tasks       Task[]   @relation("TaskAssignee")
+  messages    Message[]
+  auditLogs   AuditLog[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Client {
+  id          String   @id @default(uuid())
+  name        String
+  email       String?
+  phone       String?
+  pan         String?
+  gstin       String?
+  address     String?
+  notes       String?
+  firmId      String
+  firm        CAFirm   @relation(fields: [firmId], references: [id])
+  userId      String?  @unique
+  user        User?    @relation("UserClient", fields: [userId], references: [id])
+  services    ClientService[]
+  tasks       Task[]
+  documents   Document[]
+  deadlines   Deadline[]
+  timeLogs    TimeLog[]
+  invoices    Invoice[]
+  messages    Message[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ClientService {
+  id          String      @id @default(uuid())
+  clientId    String
+  client      Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  serviceType ServiceType
+  isActive    Boolean     @default(true)
+  rate        Float?
+  notes       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model Task {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  status      TaskStatus @default(DOCUMENTS_PENDING)
+  serviceType ServiceType?
+  clientId    String
+  client      Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  assigneeId  String?
+  assignee    User?      @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  dueDate     DateTime?
+  completedAt DateTime?
+  priority    String     @default("MEDIUM")
+  tags        String[]
+  timeLogs    TimeLog[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Document {
+  id          String   @id @default(uuid())
+  name        String
+  fileName    String
+  fileSize    Int
+  mimeType    String
+  filePath    String
+  docType     String?
+  version     Int      @default(1)
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  uploadedBy  String?
+  tags        String[]
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Deadline {
+  id            String         @id @default(uuid())
+  title         String
+  description   String?
+  dueDate       DateTime
+  serviceType   ServiceType?
+  status        DeadlineStatus @default(UPCOMING)
+  clientId      String
+  client        Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  reminder7Day  Boolean        @default(true)
+  reminder3Day  Boolean        @default(true)
+  reminderSameDay Boolean      @default(true)
+  completedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model TimeLog {
+  id          String   @id @default(uuid())
+  description String
+  hours       Float
+  date        DateTime
+  billable    Boolean  @default(true)
+  rate        Float?
+  amount      Float?
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  taskId      String?
+  task        Task?    @relation(fields: [taskId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  invoiceId   String?
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id])
+  serviceType ServiceType?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Invoice {
+  id          String        @id @default(uuid())
+  invoiceNo   String        @unique
+  clientId    String
+  client      Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  status      InvoiceStatus @default(DRAFT)
+  issueDate   DateTime      @default(now())
+  dueDate     DateTime
+  subtotal    Float
+  tax         Float         @default(0)
+  total       Float
+  notes       String?
+  paidAt      DateTime?
+  paidAmount  Float?
+  timeLogs    TimeLog[]
+  items       InvoiceItem[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model InvoiceItem {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Float
+  rate        Float
+  amount      Float
+  serviceType ServiceType?
+  createdAt   DateTime @default(now())
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  content     String
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  senderId    String
+  sender      User     @relation(fields: [senderId], references: [id])
+  isRead      Boolean  @default(false)
+  attachments String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
